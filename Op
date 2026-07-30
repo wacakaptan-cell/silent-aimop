@@ -1,0 +1,143 @@
+-- โหลด Rayfield
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local LocalPlayer = Players.LocalPlayer
+local Mouse = LocalPlayer:GetMouse()
+
+-- ตัวแปรควบคุม
+local ESPEnabled = false
+local WallbangEnabled = false
+local Connections = {}
+
+-- สร้างหน้าต่าง UI
+local Window = Rayfield:CreateWindow({
+   Name = "🎯 Combat GUI",
+   LoadingTitle = "กำลังโหลด",
+   LoadingSubtitle = "สำหรับทดสอบในเกมตัวเอง",
+   ConfigurationSaving = {Enabled = false},
+})
+
+local MainTab = Window:CreateTab("Main", 4483362458)
+local CombatTab = Window:CreateTab("Combat", 6031091001)
+
+-- ฟังก์ชัน ESP
+local function toggleESP(player)
+    if player == LocalPlayer then return end
+    player.CharacterAdded:Connect(function(char)
+        if ESPEnabled then
+            local hrp = char:WaitForChild("HumanoidRootPart")
+            local box = Instance.new("BoxHandleAdornment")
+            box.Name = "ESP_Box"
+            box.Adornee = hrp
+            box.AlwaysOnTop = true
+            box.Size = hrp.Size + Vector3.new(0.2, 0.2, 0.2)
+            box.Color3 = Color3.fromRGB(255, 0, 0)
+            box.Transparency = 0.3
+            box.Parent = hrp
+            
+            local billboard = Instance.new("BillboardGui")
+            billboard.Name = "ESP_Name"
+            billboard.Adornee = hrp
+            billboard.Size = UDim2.new(0, 100, 0, 30)
+            billboard.StudsOffset = Vector3.new(0, 3, 0)
+            billboard.AlwaysOnTop = true
+            billboard.Parent = hrp
+            local name = Instance.new("TextLabel")
+            name.Size = UDim2.new(1, 0, 1, 0)
+            name.BackgroundTransparency = 1
+            name.Text = player.Name
+            name.TextColor3 = Color3.new(1,1,1)
+            name.TextScaled = true
+            name.Parent = billboard
+        end
+    end)
+end
+
+local function clearESP()
+    for _, plr in pairs(Players:GetPlayers()) do
+        if plr.Character then
+            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                if hrp:FindFirstChild("ESP_Box") then hrp.ESP_Box:Destroy() end
+                if hrp:FindFirstChild("ESP_Name") then hrp.ESP_Name:Destroy() end
+            end
+        end
+    end
+end
+
+-- ปุ่ม ESP
+MainTab:CreateToggle({
+   Name = "ESP ผู้เล่น",
+   CurrentValue = false,
+   Callback = function(Value)
+       ESPEnabled = Value
+       if Value then
+           for _, plr in pairs(Players:GetPlayers()) do toggleESP(plr) end
+           Players.PlayerAdded:Connect(toggleESP)
+       else
+           clearESP()
+       end
+   end,
+})
+
+-- ปืนยิงทะลุ
+local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
+local canShoot = true
+
+local function onActivated()
+    if not WallbangEnabled or not canShoot then return end
+    canShoot = false
+    
+    local origin = tool.Handle.Position
+    local direction = (Mouse.Hit.Position - origin).Unit * 1000
+    
+    local rayParams = RaycastParams.new()
+    rayParams.FilterDescendantsInstances = {LocalPlayer.Character}
+    rayParams.FilterType = Enum.RaycastFilterType.Blacklist
+    
+    local result = workspace:Raycast(origin, direction, rayParams)
+    
+    if result then
+        local humanoid = result.Instance.Parent:FindFirstChild("Humanoid")
+        if humanoid then humanoid:TakeDamage(25) end
+        
+        local bullet = Instance.new("Part")
+        bullet.Size = Vector3.new(0.1, 0.1, (origin - result.Position).Magnitude)
+        bullet.Anchored = true
+        bullet.CanCollide = false
+        bullet.Material = Enum.Material.Neon
+        bullet.Color = Color3.fromRGB(255, 255, 0)
+        bullet.CFrame = CFrame.new(origin, result.Position) * CFrame.new(0, 0, -bullet.Size.Z/2)
+        bullet.Parent = workspace
+        game.Debris:AddItem(bullet, 0.1)
+    end
+    
+    task.wait(0.2)
+    canShoot = true
+end
+
+-- ปุ่ม Wallbang
+CombatTab:CreateToggle({
+   Name = "ยิงทะลุ - Wallbang",
+   CurrentValue = false,
+   Callback = function(Value)
+       WallbangEnabled = Value
+       local char = LocalPlayer.Character
+       if char then
+           tool = char:FindFirstChildOfClass("Tool")
+           if tool then
+               if Value then
+                   tool.Activated:Connect(onActivated)
+               end
+           end
+       end
+   end,
+})
+
+Rayfield:Notify({
+   Title = "โหลดเสร็จแล้ว",
+   Content = "กด F4 เพื่อเปิด/ปิด UI",
+   Duration = 5,
+})
